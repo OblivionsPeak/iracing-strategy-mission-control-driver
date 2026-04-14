@@ -12,9 +12,21 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "bin": "dist/bundle.cjs",
+  "pkg": {
+    "assets": [
+      "config.json",
+      "node_modules/@irsdk-node/native/prebuilds/win32-x64/node.napi.node"
+    ],
+    "targets": [
+      "node18-win-x64"
+    ],
+    "outputPath": "dist"
+  },
   "devDependencies": {
     "@types/node": "^25.6.0",
     "@types/readline-sync": "^1.4.8",
+    "esbuild": "^0.28.0",
     "irsdk-node": "^4.4.0",
     "pkg": "^5.8.1",
     "socket.io": "^4.8.3",

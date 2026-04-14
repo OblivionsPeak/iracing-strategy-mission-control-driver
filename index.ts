@@ -25,62 +25,61 @@ const getArg = (name: string) => {
 };
 
 // --- Session Setup ---
-let mode: number = 1;
-let relayUrl: string | null = null;
+let mode: number = 1; // Default to Cloud Relay
+let relayUrl: string = 'https://iracing-strategy-relay.onrender.com';
 let sessionId: string | null = null;
-let pin: string | null = null;
+let pin: string = '1234';
 
-// Try loading from config.json first
-const configPath = path.join(process.cwd(), 'config.json');
-if (fs.existsSync(configPath)) {
-  try {
-    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-    mode = config.mode ?? 1;
-    relayUrl = config.relay;
-    sessionId = config.sessionId;
-    pin = config.pin;
-    console.log('📖 Loaded configuration from config.json');
-  } catch (e) {
-    console.warn('⚠️ Could not parse config.json, falling back to manual entry');
-  }
-}
-
-// CLI Args override config.json
-const argMode = getArg('--mode');
-if (argMode !== null) {
-  mode = parseInt(argMode);
-  relayUrl = getArg('--relay') || relayUrl;
-  sessionId = getArg('--session') || sessionId;
-  pin = getArg('--pin') || pin;
-  console.log('📝 Overriding configuration with CLI arguments');
-} else if (!sessionId) {
-  mode = readline.keyInSelect(['Local Only', 'Cloud Relay', 'Both'], 'Select Broadcast Mode:');
-  if (mode === -1) process.exit();
-}
+// Loader
+console.log('📡 Initializing Cloud Relay...');
 
 let remoteSocket: any = null;
 
-if ((mode === 1 || mode === 2)) {
-  if (!relayUrl) relayUrl = readline.question('Enter Relay Server URL: ') || 'http://localhost:3000';
-  if (!sessionId) sessionId = readline.question('Enter custom Session ID: ');
-  if (!pin) pin = readline.question('Enter Session PIN: ', { hideEchoBack: true });
-
-  console.log(`📡 Connecting to Relay: ${relayUrl}`);
-  remoteSocket = clientIo(relayUrl as string);
+const startConnection = (id: string) => {
+  sessionId = id;
+  console.log(`📡 Connecting to Relay with Team Code: ${sessionId}`);
+  remoteSocket = clientIo(relayUrl);
   
   remoteSocket.on('connect', () => {
-    console.log('✅ Connected to Cloud Relay');
+    console.log('✅ Connected to Team Cloud');
     remoteSocket.emit('host-session', { sessionId, pin });
   });
 
   remoteSocket.on('session-hosted', (data: any) => {
-    console.log(`✅ Session hosted successfully: ${data.sessionId}`);
+    console.log(`🚀 MISSION LIVE: ${data.sessionId}`);
+    console.log(`🔗 Team Link: https://bespoke-rugelach-1da3a2.netlify.app/?code=${data.sessionId}`);
   });
 
   remoteSocket.on('error', (err: string) => {
     console.error('❌ Relay Error:', err);
   });
-}
+};
+
+// Auto-Detection Loop for Driver Name
+let detected = false;
+let logCount = 0;
+const checkDriver = () => {
+    if (detected) return;
+    if (irsdk.waitForData(100)) {
+        const sessionData: any = irsdk.getSessionData();
+        const driverName = sessionData?.DriverInfo?.Drivers?.[sessionData?.DriverInfo?.DriverIdx]?.UserName;
+        if (driverName) {
+            const cleanName = driverName.replace(/\s+/g, '-').toUpperCase();
+            detected = true;
+            startConnection(cleanName);
+            return;
+        }
+    }
+    
+    if (logCount % 10 === 0) {
+        console.log('⏳ Waiting for iRacing to start...');
+    }
+    logCount++;
+    
+    if (!detected) setTimeout(checkDriver, 2000);
+};
+
+checkDriver();
 
 if (mode === 0 || mode === 2) {
   httpServer.listen(LOCAL_PORT);
