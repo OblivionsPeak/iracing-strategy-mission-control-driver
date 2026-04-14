@@ -4,6 +4,9 @@ import { io as clientIo } from 'socket.io-client';
 import http from 'http';
 import readline from 'readline-sync';
 
+import fs from 'fs';
+import path from 'path';
+
 const LOCAL_PORT = 3001;
 const httpServer = http.createServer();
 const localIo = new Server(httpServer, {
@@ -22,19 +25,35 @@ const getArg = (name: string) => {
 };
 
 // --- Session Setup ---
-let mode: number;
+let mode: number = 1;
 let relayUrl: string | null = null;
 let sessionId: string | null = null;
 let pin: string | null = null;
 
+// Try loading from config.json first
+const configPath = path.join(process.cwd(), 'config.json');
+if (fs.existsSync(configPath)) {
+  try {
+    const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+    mode = config.mode ?? 1;
+    relayUrl = config.relay;
+    sessionId = config.sessionId;
+    pin = config.pin;
+    console.log('📖 Loaded configuration from config.json');
+  } catch (e) {
+    console.warn('⚠️ Could not parse config.json, falling back to manual entry');
+  }
+}
+
+// CLI Args override config.json
 const argMode = getArg('--mode');
 if (argMode !== null) {
   mode = parseInt(argMode);
-  relayUrl = getArg('--relay');
-  sessionId = getArg('--session');
-  pin = getArg('--pin');
-  console.log('📝 Loaded configuration from CLI arguments');
-} else {
+  relayUrl = getArg('--relay') || relayUrl;
+  sessionId = getArg('--session') || sessionId;
+  pin = getArg('--pin') || pin;
+  console.log('📝 Overriding configuration with CLI arguments');
+} else if (!sessionId) {
   mode = readline.keyInSelect(['Local Only', 'Cloud Relay', 'Both'], 'Select Broadcast Mode:');
   if (mode === -1) process.exit();
 }
